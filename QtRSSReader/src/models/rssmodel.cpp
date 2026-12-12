@@ -24,7 +24,7 @@ int RssModel::columnCount(const QModelIndex &parent) const
 
 QVariant RssModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid())
+    if (!index.isValid() || !checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
         return {};
 
     const RssItem& item = m_items.at(index.row());

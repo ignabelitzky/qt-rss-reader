@@ -1,135 +1,106 @@
 #include "rssparser.h"
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
-QVector<RssItem> RssParser::parse(const QByteArray& data)
+namespace {
+QString readText(QXmlStreamReader &xml, bool atom)
 {
+    if (!atom || xml.attributes().value("type") != "xhtml")
+        return xml.readElementText(QXmlStreamReader::IncludeChildElements);
+
+    // Preserve paragraph and inline markup in Atom XHTML content.
+    QString result;
+    QXmlStreamWriter writer(&result);
+    int depth = 1;
+    while (!xml.atEnd() && depth > 0)
+    {
+        xml.readNext();
+        if (xml.isStartElement())
+            ++depth;
+        else if (xml.isEndElement())
+            --depth;
+        if (depth > 0)
+            writer.writeCurrentToken(xml);
+    }
+    return result;
+}
+}
+
+QVector<RssItem> RssParser::parse(const QByteArray& data, QString *error)
+{
+    if (error)
+        error->clear();
     QVector<RssItem> items;
-
     QXmlStreamReader xml(data);
-
-    RssItem currentItem;
-    bool insideItem = false;
-    bool isAtom = false;
+    if (xml.readNextStartElement())
+    {
+        const auto root = xml.name();
+        if (root != "rss" && root != "feed" && root != "RDF")
+            xml.raiseError(QStringLiteral("The response is not an RSS or Atom feed."));
+    }
 
     while (!xml.atEnd())
     {
         xml.readNext();
+        if (!xml.isStartElement() || (xml.name() != "item" && xml.name() != "entry"))
+            continue;
 
-        if (xml.isStartElement())
+        const bool atom = xml.name() == "entry";
+        RssItem item;
+        QString summary;
+        QString content;
+        QDateTime updated;
+        while (xml.readNextStartElement())
         {
-            const QStringView name = xml.name();
-
-            // Detect format
-            if (name == "entry")
-            {
-                insideItem = true;
-                isAtom = true;
-                currentItem = RssItem();
-            }
-            else if (name == "item")
-            {
-                insideItem = true;
-                isAtom = false;
-                currentItem = RssItem();
-            }
-
-            if (!insideItem)
-                continue;
-
-            // ---- Common fields ----
+            const auto name = xml.name();
             if (name == "title")
-            {
-                currentItem.setTitle(
-                    xml.readElementText(QXmlStreamReader::IncludeChildElements));
-            }
+                item.setTitle(xml.readElementText(QXmlStreamReader::IncludeChildElements).trimmed());
             else if (name == "link")
             {
-                if (isAtom)
+                if (atom)
                 {
-                    auto attrs = xml.attributes();
-                    QString rel = attrs.value("rel").toString();
-
-                    // Prefer rel="alternate", or fallback if rel missing
-                    if (!attrs.hasAttribute("rel") || rel == "alternate")
-                    {
-                        currentItem.setLink(attrs.value("href").toString());
-                    }
+                    const auto rel = xml.attributes().value("rel");
+                    if (rel.isEmpty() || rel == "alternate")
+                        item.setLink(xml.attributes().value("href").toString().trimmed());
+                    xml.skipCurrentElement();
                 }
                 else
-                {
-                    currentItem.setLink(
-                        xml.readElementText(QXmlStreamReader::IncludeChildElements));
-                }
+                    item.setLink(xml.readElementText().trimmed());
             }
-            else if (name == "description")
-            {
-                // Only set if empty (content:encoded has priority)
-                if (currentItem.description().isEmpty())
-                {
-                    QString desc = xml.readElementText(QXmlStreamReader::IncludeChildElements);
-                    currentItem.setDescription(desc.isEmpty() ? "(no description)" : desc);
-                }
-            }
-            else if (name == "summary") // Atom support
-            {
-                if (currentItem.description().isEmpty())
-                {
-                    currentItem.setDescription(
-                        xml.readElementText(QXmlStreamReader::IncludeChildElements));
-                }
-            }
-            else if (name == "encoded" &&
-                     xml.namespaceUri() == "http://purl.org/rss/1.0/modules/content/")
-            {
-                // Prefer full content over description
-                currentItem.setDescription(
-                    xml.readElementText(QXmlStreamReader::IncludeChildElements));
-            }
-            else if (name == "pubDate" || name == "updated" || name == "published")
-            {
-                currentItem.setPubDate(parseDate(xml.readElementText()));
-            }
+            else if (name == "description" || (atom && name == "summary"))
+                summary = readText(xml, atom);
+            else if ((atom && name == "content") ||
+                     (name == "encoded" && xml.namespaceUri() == "http://purl.org/rss/1.0/modules/content/"))
+                content = readText(xml, atom);
+            else if (name == "pubDate" || (atom && name == "published"))
+                item.setPubDate(parseDate(xml.readElementText().trimmed()));
+            else if (atom && name == "updated")
+                updated = parseDate(xml.readElementText().trimmed());
+            else
+                xml.skipCurrentElement();
         }
-
-        if (xml.isEndElement())
-        {
-            const QStringView name = xml.name();
-
-            if (name == "item" || name == "entry")
-            {
-                insideItem = false;
-
-                // Basic validation: must have at least a link
-                if (currentItem.isValid() && !currentItem.link().isEmpty())
-                {
-                    items.append(currentItem);
-                }
-            }
-        }
+        item.setDescription(content.isEmpty() ? summary : content);
+        if (!item.pubDate().isValid())
+            item.setPubDate(updated);
+        if (item.isValid())
+            items.append(item);
     }
 
     if (xml.hasError())
     {
-        qWarning() << "XML error:" << xml.errorString();
+        if (error)
+            *error = xml.errorString();
+        return {};
     }
-
     return items;
 }
 
 QDateTime RssParser::parseDate(const QString& dateString)
 {
-    QDateTime dt = QDateTime::fromString(dateString, Qt::RFC2822Date);
-    if (dt.isValid())
-        return dt;
-
-    dt = QDateTime::fromString(dateString, Qt::ISODate);
-    if (dt.isValid())
-        return dt;
-
-    // Fallback with timezone support
-    dt = QDateTime::fromString(dateString, "ddd, dd MMM yyyy HH:mm:ss t");
-    if (dt.isValid())
-        return dt;
-
-    return {};
+    QDateTime date = QDateTime::fromString(dateString, Qt::RFC2822Date);
+    if (!date.isValid())
+        date = QDateTime::fromString(dateString, Qt::ISODate);
+    if (!date.isValid())
+        date = QDateTime::fromString(dateString, "ddd, dd MMM yyyy HH:mm:ss t");
+    return date;
 }

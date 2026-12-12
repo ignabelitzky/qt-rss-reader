@@ -9,19 +9,17 @@ FeedTableModel::FeedTableModel(FeedRepository* repo, QObject *parent)
 
 int FeedTableModel::rowCount(const QModelIndex& parent) const
 {
-    Q_UNUSED(parent);
-    return m_feeds.size();
+    return parent.isValid() ? 0 : m_feeds.size();
 }
 
 int FeedTableModel::columnCount(const QModelIndex& parent) const
 {
-    Q_UNUSED(parent);
-    return ColumnCount;
+    return parent.isValid() ? 0 : ColumnCount;
 }
 
 QVariant FeedTableModel::data(const QModelIndex& index, int role) const
 {
-    if (!index.isValid())
+    if (!index.isValid() || !checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
         return {};
 
     const Feed& feed = m_feeds.at(index.row());
@@ -90,7 +88,7 @@ QVariant FeedTableModel::headerData(int section, Qt::Orientation orientation, in
 
 Qt::ItemFlags FeedTableModel::flags(const QModelIndex& index) const
 {
-    if (!index.isValid())
+    if (!index.isValid() || !checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
     {
         return Qt::NoItemFlags;
     }
@@ -110,12 +108,12 @@ Qt::ItemFlags FeedTableModel::flags(const QModelIndex& index) const
 
 bool FeedTableModel::setData(const QModelIndex& index, const QVariant& value, int role)
 {
-    if (!index.isValid() || role != Qt::EditRole)
+    if (!index.isValid() || !checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid) || role != Qt::EditRole)
     {
         return false;
     }
 
-    Feed& feed = m_feeds[index.row()];
+    Feed feed = m_feeds.at(index.row());
 
     switch (index.column())
     {
@@ -137,7 +135,8 @@ bool FeedTableModel::setData(const QModelIndex& index, const QVariant& value, in
         return false;
     }
 
-    emit dataChanged(index, index);
+    m_feeds[index.row()] = feed;
+    emit dataChanged(index, index, {Qt::DisplayRole, Qt::EditRole});
     return true;
 }
 
@@ -163,32 +162,25 @@ void FeedTableModel::load()
     endResetModel();
 }
 
-void FeedTableModel::addFeed(const Feed& feed)
+bool FeedTableModel::addFeed(const Feed& feed)
 {
-    int newRow = m_feeds.size();
+    if (!m_repo || !m_repo->add(feed))
+        return false;
 
-    beginInsertRows(QModelIndex(), newRow, newRow);
-
-    m_repo->add(feed);
-
-    // reload to get DB-assigned ID
-    m_feeds = m_repo->getAll();
-
-    endInsertRows();
+    // The repository sorts and filters rows; insertion may change every index.
+    load();
+    return true;
 }
 
-void FeedTableModel::removeFeed(int row)
+bool FeedTableModel::removeFeed(int row)
 {
-    if (row < 0 || row >= m_feeds.size())
-        return;
+    if (row < 0 || row >= m_feeds.size() || !m_repo || !m_repo->remove(m_feeds.at(row).id))
+        return false;
 
     beginRemoveRows(QModelIndex(), row, row);
-
-    int id = m_feeds[row].id;
-    m_repo->remove(id);
     m_feeds.removeAt(row);
-
     endRemoveRows();
+    return true;
 }
 
 const Feed& FeedTableModel::feedAt(int row) const

@@ -47,6 +47,24 @@ make
 ./QtRSSReader
 ```
 
+## Tests
+
+The Qt Test suite covers feed parsing, filtered model updates, failed database
+writes, refresh and selection behavior, and article preview rendering. It uses a
+temporary database and a local HTTP server; no external feeds are required.
+
+```console
+mkdir -p /tmp/qt-rss-reader-tests
+cd /tmp/qt-rss-reader-tests
+qmake6 /path/to/qt-rss-reader/QtRSSReader/tests/tests.pro
+make -j4
+QT_QPA_PLATFORM=offscreen ./rssreader-tests
+```
+
+Omit `QT_QPA_PLATFORM=offscreen` to run with your desktop platform. Set
+`RSS_TEST_SCREENSHOT=/tmp/rss-reader.png` to save the rendered test window and
+its 800px and 1440px layouts for review.
+
 ## Inspiration
 This project follows the traditional structure of RSS readers built with Qt, where feeds are fetched, parsed, and displayed using models and views, similar to other Qt-based
 readers in the ecosystem.

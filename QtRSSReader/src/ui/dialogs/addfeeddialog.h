@@ -13,7 +13,8 @@ class AddFeedDialog : public QDialog
 
 public:
     explicit AddFeedDialog(QWidget *parent = nullptr);
-    ~AddFeedDialog() = default;
+    ~AddFeedDialog() override;
+    void accept() override;
 
     Feed getFeed() const;
 

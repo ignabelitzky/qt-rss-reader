@@ -31,8 +31,8 @@ public:
     // Custom API
     void setSearchTerm(const QString& searchTerm);
     void load();
-    void addFeed(const Feed& feed);
-    void removeFeed(int row);
+    bool addFeed(const Feed& feed);
+    bool removeFeed(int row);
     const Feed& feedAt(int row) const;
 
 

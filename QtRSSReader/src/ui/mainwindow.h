@@ -30,14 +30,14 @@ private slots:
 
 private:
     void setupConnections();
-    void reloadFeedsPreserveSelection();
 
 private:
     Ui::MainWindow *ui;
     RssFetcher* m_fetcher;
     RssModel* m_rssModel;
-    FeedRepository* m_repo;
+    FeedRepository m_repo;
     FeedTableModel* m_feedModel;
     QTimer* m_searchTimer = nullptr;
     int m_currentFeedId = -1;
+    int m_selectedFeedId = -1;
 };

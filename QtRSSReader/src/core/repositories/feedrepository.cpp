@@ -90,7 +90,7 @@ bool FeedRepository::add(const Feed& feed)
     }
     else
     {
-        query.bindValue(":last_fetched", QVariant(QVariant::DateTime));
+        query.bindValue(":last_fetched", QVariant(QMetaType::fromType<QDateTime>()));
     }
 
     if (!query.exec())
@@ -122,7 +122,7 @@ bool FeedRepository::update(const Feed& feed)
     }
     else
     {
-        query.bindValue(":last_fetched", QVariant(QVariant::DateTime));
+        query.bindValue(":last_fetched", QVariant(QMetaType::fromType<QDateTime>()));
     }
 
     if (!query.exec())

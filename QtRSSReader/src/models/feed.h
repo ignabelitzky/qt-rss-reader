@@ -4,9 +4,9 @@
 #include <QDateTime>
 
 struct Feed {
-    int id;
+    int id = -1;
     QString url;
     QString name;
-    bool enabled;
+    bool enabled = true;
     QDateTime lastFetched;
 };

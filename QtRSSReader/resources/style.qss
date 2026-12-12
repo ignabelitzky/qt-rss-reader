@@ -87,6 +87,9 @@ QLineEdit {
     background-color: #2d2d30;
     border: 1px solid #3c3c3c;
     border-radius: 3px;
+    padding: 6px 8px;
+    selection-background-color: #0078d4;
+    selection-color: #ffffff;
 }
 
 /* ===== CHECKBOX ===== */
@@ -159,3 +162,28 @@ QMenu::separator {
 }
 
 
+
+QLineEdit:focus {
+    border-color: #0078d4;
+}
+
+QTableCornerButton::section {
+    background-color: #2d2d30;
+    border: 1px solid #3c3c3c;
+}
+
+QScrollBar:horizontal {
+    background: #2d2d30;
+    height: 10px;
+    margin: 0;
+}
+
+QScrollBar::handle:horizontal {
+    background: #5a5a5a;
+    min-width: 20px;
+    border-radius: 4px;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}

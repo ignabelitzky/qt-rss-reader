@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QUrl>
+#include <QPointer>
 #include <QNetworkAccessManager>
 #include "rssitem.h"
 
@@ -23,4 +24,5 @@ private slots:
 
 private:
     QNetworkAccessManager m_manager;
+    QPointer<QNetworkReply> m_reply;
 };
